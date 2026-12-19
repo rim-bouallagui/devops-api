@@ -6,6 +6,8 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, ConsoleSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.sdk.resources import Resource
+
 
 # --- Logs JSON structurés ---
 class JsonFormatter(logging.Formatter):
@@ -21,7 +23,7 @@ log.setLevel(logging.INFO)
 log.addHandler(handler)
 
 # --- Tracing ---
-provider = TracerProvider()
+provider = TracerProvider(resource=Resource.create({"service.name": "task-api"}))
 provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
 trace.set_tracer_provider(provider)
 
