@@ -72,10 +72,12 @@ jobs:
           context: .
           push: true
           tags: bouallegui/task-api:latest
-      - name: Trivy scan of the image
-        uses: aquasecurity/trivy-action@0.28.0
+            - name: Trivy scan of the image
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          trivy image --severity HIGH,CRITICAL --exit-code 0 bouallegui/task-api:latest | tee trivy-report.txt
+
+      - uses: actions/upload-artifact@v4
         with:
-          image-ref: bouallegui/task-api:latest
-          format: table
-          severity: HIGH,CRITICAL
-          exit-code: "0"
+          name: trivy-report
+          path: trivy-report.txt
