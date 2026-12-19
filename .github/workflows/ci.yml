@@ -10,32 +10,72 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-
       - name: Install dependencies
         run: pip install -r requirements.txt
-
       - name: Run tests
         run: pytest
 
-  docker:
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bandit (SAST)
+        run: |
+          pip install bandit
+          bandit -r app -f txt -o bandit-report.txt || true
+          cat bandit-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sast-bandit-report
+          path: bandit-report.txt
+
+  dast:
     needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start API
+        run: |
+          docker build -t task-api:ci .
+          docker run -d --name api -p 8000:8000 task-api:ci
+          sleep 8
+          curl -f http://localhost:8000/health
+      - name: ZAP baseline scan (DAST)
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: "http://localhost:8000"
+          cmd_options: "-a -I"
+          allow_issue_writing: false
+      - name: Stop API
+        if: always()
+        run: docker rm -f api
+
+  docker:
+    needs: [build-test, sast, dast]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: bouallegui/task-api:latest
+      - name: Trivy scan of the image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: bouallegui/task-api:latest
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "0"
